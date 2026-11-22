@@ -32,6 +32,12 @@ structure Home where
   /-- The set point of the tanks on each day of the year, read by the physics run only. Empty
   means 60 degrees. -/
   setPointByDay : Array Float := #[]
+  /-- Read by the physics run only: before the hour `holdUntil`, a battery at `holdShare` of its
+  capacity or more charges only with the solar energy that the grid cannot take. -/
+  holdShare : Float := 1.0
+  holdUntil : Nat := 0
+  /-- Days of the year on which the hold applies. Empty means all. -/
+  holdDays : Array Bool := #[]
   deriving Repr, Inhabited
 
 /-- The home `generic`: latitude -41.3, one flat array of 5 kW, 20 kWh of load a day with 3 kWh

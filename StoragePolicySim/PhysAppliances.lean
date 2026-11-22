@@ -41,7 +41,8 @@ charge loss. `dischargeKwh` is the energy out of the battery after the discharge
 load that it covers plus the inverter loss of that energy. `lossKwh` is the inverter loss, the
 charge loss, the discharge loss and the standby energy. -/
 def physBatteryStep (limits : Limits) (battery : Battery) (socKwh : Float)
-    (allowCharge allowDischarge : Bool) (pvKwh loadKwh : Float) : LimitedFlow :=
+    (allowCharge allowDischarge : Bool) (pvKwh loadKwh : Float) (exportFirst : Bool := false) :
+    LimitedFlow :=
   let inverterCap := stepCap limits.inverterKw
   let powerCap := battery.powerKw * stepHours
   -- The direct energy: the solar energy has to pay the inverter loss of it.
@@ -50,11 +51,17 @@ def physBatteryStep (limits : Limits) (battery : Battery) (socKwh : Float)
   -- The charge.
   let pvLeftKwh := max 0 (pvKwh - directKwh - directLoss)
   let roomKwh := max 0 ((battery.capacityKwh - socKwh) / batteryEfficiency)
-  let chargeKwh := if allowCharge then min pvLeftKwh (min powerCap roomKwh) else 0
-  -- The export.
-  let afterChargeKwh := pvLeftKwh - chargeKwh
   let solarFixedPaid := directKwh > 0
   let exportCap := max 0 (min (inverterCap - directKwh) (stepCap limits.exportKw))
+  -- With `exportFirst` (an analysis aid), the battery takes only what the grid cannot.
+  let chargeableKwh :=
+    if exportFirst then
+      let exportAlone := min exportCap (inverterNet pvLeftKwh solarFixedPaid)
+      max 0 (pvLeftKwh - exportAlone - inverterLoss exportAlone solarFixedPaid)
+    else pvLeftKwh
+  let chargeKwh := if allowCharge then min chargeableKwh (min powerCap roomKwh) else 0
+  -- The export.
+  let afterChargeKwh := pvLeftKwh - chargeKwh
   let exportKwh := min exportCap (inverterNet afterChargeKwh solarFixedPaid)
   let exportLoss := inverterLoss exportKwh solarFixedPaid
   let curtailedKwh := max 0 (afterChargeKwh - exportKwh - exportLoss)

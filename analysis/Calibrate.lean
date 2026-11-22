@@ -208,6 +208,28 @@ def main (args : List String) : IO Unit := do
       let sum (f : HomeTotals → Float) := ts.foldl (fun s t => s + f t) 0.0
       IO.println s!"reserve {f1 (100.0 * reserve)} %: import {f1 (sum (·.importKwh) / n)}, export {f1 (sum (·.exportKwh) / n)} kWh/yr"
     return
+  if mode == "hold" then
+    -- The battery stops at a level and exports, and keeps the room for the solar energy above the
+    -- inverter cap. From a release hour it fills as usual.
+    let timer : StaticParams :=
+      { windows := #[{ heatStart := 8, heatHours := 9 }, { heatStart := 13, heatHours := 2 }], dischargeFrom := 0, flexStart := 11 }
+    let base := asToday (measured mine 1.1 23.9 13.5 0.81 false) 0.15
+    let capped := { base with limits := { inverterKw := 8.85, exportKw := 10.0 },
+                              battery := { base.battery with capacityKwh := 13.5 * 0.9 } }
+    let summer := (Array.range 365).map fun day => day < 90 || day ≥ 273
+    let report (label : String) (home : Home) : IO Unit := do
+      let ts := (physTotalsOf home seeds.toArray 365).toList.map fun r => r (.static timer)
+      let n := ts.length.toFloat
+      let sum (f : HomeTotals → Float) := ts.foldl (fun s t => s + f t) 0.0
+      IO.println s!"{label}: import {f1 (sum (·.importKwh) / n)}, export {f1 (sum (·.exportKwh) / n)}, curtailed {f1 (sum (·.curtailedKwh) / n)} kWh/yr"
+    report "no hold" capped
+    for share in [0.5, 0.6, 0.7, 0.8, 0.9] do
+      for release in [12, 13, 14, 15, 16] do
+        report s!"hold at {f1 (100.0 * share)} % until {release}:00, all year" { capped with holdShare := share, holdUntil := release }
+    for share in [0.6, 0.7, 0.8] do
+      for release in [13, 14, 15] do
+        report s!"hold at {f1 (100.0 * share)} % until {release}:00, Oct-Mar" { capped with holdShare := share, holdUntil := release, holdDays := summer }
+    return
   if mode == "pvcap" then
     -- A limit on the solar power that reaches the house and the grid, as the meter data shows.
     let timer : StaticParams :=

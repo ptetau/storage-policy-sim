@@ -280,6 +280,8 @@ private def runPhysicsOn (home : Home) (policy : Policy) (seed days : Nat) (pre 
         let limited := physBatteryStep home.limits home.battery (sums.get! slotSoc)
           action.allowCharge action.allowDischarge solarKwh
           (houseLoadKwh + sums.get! slotTankLoad)
+          (exportFirst := hour < home.holdUntil && (home.holdDays[dayOfYear]?.getD true)
+            && sums.get! slotSoc ≥ home.holdShare * home.battery.capacityKwh)
         sums := sums.set! slotSoc limited.flow.socKwh
         sums := bump sums slotPv solarKwh
         sums := bump sums slotHouse houseLoadKwh
