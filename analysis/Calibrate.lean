@@ -196,6 +196,18 @@ def main (args : List String) : IO Unit := do
                 if k < bestCost - 0.01 then best := d; bestCost := k
       ideaLine s!"battery opens the window at {f1 (100.0 * best.socShare)} %, latest starts {best.lateStart}, closes {best.holdUntil}" home (seeds.map fun s => runDivert home 11 best s 365)
     return
+  if mode == "reserve" then
+    -- A backup reserve: the share of the battery that the house cannot use.
+    let timer : StaticParams :=
+      { windows := #[{ heatStart := 8, heatHours := 9 }, { heatStart := 13, heatHours := 2 }], dischargeFrom := 0, flexStart := 11 }
+    for reserve in [0.0, 0.05, 0.1, 0.2] do
+      let base := asToday (measured mine 1.1 23.9 13.5 0.81 false) 0.15
+      let home := { base with battery := { base.battery with capacityKwh := 13.5 * (1.0 - reserve) } }
+      let ts := (physTotalsOf home seeds.toArray 365).toList.map fun r => r (.static timer)
+      let n := ts.length.toFloat
+      let sum (f : HomeTotals → Float) := ts.foldl (fun s t => s + f t) 0.0
+      IO.println s!"reserve {f1 (100.0 * reserve)} %: import {f1 (sum (·.importKwh) / n)}, export {f1 (sum (·.exportKwh) / n)} kWh/yr"
+    return
   if mode == "pvcap" then
     -- A limit on the solar power that reaches the house and the grid, as the meter data shows.
     let timer : StaticParams :=
