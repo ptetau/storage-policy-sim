@@ -348,6 +348,19 @@ def divertTotalsOf (home : Home) (flexStart : Nat) (seeds : Array Nat) (days : N
   pres.map fun (seed, pre) rule =>
     (runPhysicsOn home (noWindows flexStart) seed days pre false (divert := some rule)).1.totals
 
+/-- One run with the static timer `timerOf day` on each day (an analysis aid). -/
+def runByDay (home : Home) (timerOf : Nat → StaticParams) (seed days : Nat) : HomeResult :=
+  (runPhysicsOn home (.static (timerOf 0)) seed days (physPre home seed days) true
+    (plans := fun day => some (staticProfile home.tanks (timerOf day) home.site.flexKwh))).1
+
+/-- For each seed, the totals of a run for each timer by day (an analysis aid). -/
+def byDayTotalsOf (home : Home) (seeds : Array Nat) (days : Nat) :
+    Array ((Nat → StaticParams) → HomeTotals) :=
+  let pres := seeds.map fun seed => (seed, physPre home seed days)
+  pres.map fun (seed, pre) timerOf =>
+    (runPhysicsOn home (.static (timerOf 0)) seed days pre false
+      (plans := fun day => some (staticProfile home.tanks (timerOf day) home.site.flexKwh))).1.totals
+
 /-- `evaluate` on the physics model. -/
 def evaluatePhysics (home : Home) (policy : Policy) (seed seeds days : Nat) : Evaluation :=
   evaluateRunners (physRunners home seed seeds days) policy days

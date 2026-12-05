@@ -230,6 +230,44 @@ def main (args : List String) : IO Unit := do
       for release in [13, 14, 15] do
         report s!"hold at {f1 (100.0 * share)} % until {release}:00, Oct-Mar" { capped with holdShare := share, holdUntil := release, holdDays := summer }
     return
+  if mode == "seasons" then
+    -- One timer for each season: summer (Dec to Feb), autumn, winter, spring.
+    let base := asToday (measured mine 1.1 23.9 13.5 0.81 false) 0.15
+    let home := { base with limits := { inverterKw := 8.85, exportKw := 10.0 },
+                            battery := { base.battery with capacityKwh := 13.5 * 0.9 } }
+    let seasonOf (day : Nat) : Nat :=
+      let m := monthOf day
+      if m == 11 || m < 2 then 0 else if m < 5 then 1 else if m < 8 then 2 else 3
+    let names := #["summer (Dec-Feb)", "autumn (Mar-May)", "winter (Jun-Aug)", "spring (Sep-Nov)"]
+    let timer : StaticParams :=
+      { windows := #[{ heatStart := 8, heatHours := 9 }, { heatStart := 13, heatHours := 2 }], dischargeFrom := 0, flexStart := 11 }
+    let runs := (byDayTotalsOf home #[11, 12, 13] 365).toList
+    let cost (ps : Array StaticParams) : Float :=
+      runs.foldl (fun sum run =>
+        let t := run fun day => ps[seasonOf day]!
+        sum + t.importKwh + 1000.0 * t.unmetKwh + 10.0 * t.coldHours.toFloat) 0.0
+    let mut best := Array.replicate 4 timer
+    let mut bestCost := cost best
+    for _ in [0:2] do
+      for season in [0:4] do
+        for tank in [0:2] do
+          for heatStart in [6:18] do
+            for heatHours in [1:12] do
+              if heatStart + heatHours ≤ 22 then
+                let p := best[season]!
+                let c := best.set! season { p with windows := p.windows.set! tank { heatStart, heatHours } }
+                let k := cost c
+                if k < bestCost - 1.0 then best := c; bestCost := k
+        for flexStart in [7:20] do
+          let c := best.set! season { best[season]! with flexStart }
+          let k := cost c
+          if k < bestCost - 1.0 then best := c; bestCost := k
+    for season in [0:4] do
+      IO.println s!"{names[season]!}: {descr best[season]!}"
+    ideaLine "one timer all year" home (seeds.map fun s => runByDay home (fun _ => timer) s 365)
+    let chosen := best
+    ideaLine "seasonal timers" home (seeds.map fun s => runByDay home (fun day => chosen[seasonOf day]!) s 365)
+    return
   if mode == "pvcap" then
     -- A limit on the solar power that reaches the house and the grid, as the meter data shows.
     let timer : StaticParams :=
